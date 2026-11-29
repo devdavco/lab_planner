@@ -37,6 +37,7 @@ public class TaskService {
         task.setDueDate(data.getDueDate());
         task.setStatus(data.getStatus());
         task.setPriority(data.getPriority());
+        task.setPreviousStatus(data.getPreviousStatus());
 
         return taskRepository.save(task);
     }

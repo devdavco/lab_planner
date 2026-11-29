@@ -3,6 +3,7 @@ package dev.davidcorrales.task_manager.model;
 import jakarta.persistence.*;
 import jakarta.validation.constraints.NotBlank;
 import jakarta.validation.constraints.NotNull;
+import jakarta.validation.constraints.Size;
 
 import java.time.LocalDate;
 
@@ -14,14 +15,17 @@ public class Task {
     private Integer id;
 
     @NotBlank(message = "El nombre es obligatorio")
+    @Size(max = 255, message = "El nombre no puede superar 255 caracteres")
     @Column(nullable = false)
     private String name;
 
     @NotBlank(message = "La descripción es obligatoria")
+    @Size(max = 255, message = "La descripción no puede superar 255 caracteres")
     @Column(nullable = false)
     private String description;
 
     @NotBlank(message = "El responsable es obligatorio")
+    @Size(max = 255, message = "El responsable no puede superar 255 caracteres")
     @Column(nullable = false)
     private String assignedTo;
 
@@ -38,6 +42,11 @@ public class Task {
     @Column(nullable = false)
     @Enumerated(EnumType.STRING)
     private Priority priority;
+
+    // Estado que tenía la tarea antes de marcarla como HECHO; permite restaurarlo al desmarcarla.
+    // Es opcional: puede ser null.
+    @Enumerated(EnumType.STRING)
+    private Status previousStatus;
 
     // JPA necesita un constructor vacío
     public Task() {
@@ -97,5 +106,13 @@ public class Task {
 
     public void setPriority(Priority priority) {
         this.priority = priority;
+    }
+
+    public Status getPreviousStatus() {
+        return previousStatus;
+    }
+
+    public void setPreviousStatus(Status previousStatus) {
+        this.previousStatus = previousStatus;
     }
 }
