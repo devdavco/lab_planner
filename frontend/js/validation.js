@@ -1,4 +1,5 @@
 // Validación del formulario de tareas. Muestra los errores junto a cada campo.
+import { showToast } from './ui.js';
 
 // Cada regla recibe el valor ya recortado y devuelve el mensaje de error, o '' si es válido.
 // Así validar todo el formulario o un solo campo usa exactamente las mismas reglas.
@@ -127,4 +128,37 @@ export function validateTaskForm() {
     return false;
   }
   return true;
+}
+
+// Nombre del campo en la app -> id de su input. 'prioridad' no está porque su select
+// no tiene contenedor de error: ese mensaje se muestra en un toast.
+const SERVER_FIELD_INPUT_IDS = {
+  nombre: 'taskName',
+  descripcion: 'taskDescription',
+  asignadoA: 'assignedTo',
+  fechaDeEntrega: 'targetDate',
+  estado: 'taskStatus',
+};
+
+// Muestra los errores que devolvió el servidor (400) con el mismo estilo que la validación local.
+export function showServerFieldErrors(fieldErrors) {
+  const invalidIds = [];
+
+  Object.keys(fieldErrors).forEach(function (field) {
+    const inputId = SERVER_FIELD_INPUT_IDS[field];
+    if (inputId === undefined) {
+      showToast(fieldErrors[field], 'danger');
+      return;
+    }
+    showFieldError(document.getElementById(inputId), fieldErrors[field]);
+    invalidIds.push(inputId);
+  });
+
+  // El foco va al primer campo con error en el orden del formulario, no en el orden de la respuesta.
+  const firstInvalidId = Object.keys(FIELD_RULES).find(function (id) {
+    return invalidIds.includes(id);
+  });
+  if (firstInvalidId !== undefined) {
+    document.getElementById(firstInvalidId).focus();
+  }
 }

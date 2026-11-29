@@ -6,6 +6,9 @@ const emptyTasksMessage = document.getElementById('emptyTasksMessage');
 const countTotal = document.getElementById('countTotal');
 const countPending = document.getElementById('countPending');
 const countDone = document.getElementById('countDone');
+const toastContainer = document.getElementById('toastContainer');
+const loadingMessage = document.getElementById('loadingMessage');
+const loadErrorMessage = document.getElementById('loadErrorMessage');
 
 // Un objeto de mapeo es más fácil de leer y ampliar que una cadena de if/else.
 const STATUS_BADGE_CLASSES = {
@@ -156,4 +159,41 @@ export function renderTaskList(tasks) {
   });
   updateEmptyMessage(tasks);
   updateSummary(tasks);
+}
+
+// Clase y duración por tipo de toast. Los de error duran más para dar tiempo a leerlos.
+const TOAST_CLASSES = { success: 'text-bg-success', danger: 'text-bg-danger' };
+const TOAST_DELAYS = { success: 3000, danger: 6000 };
+
+// Se arma con createElement y textContent: el mensaje puede venir del servidor y no debe interpretarse como HTML.
+function createToastElement(message, type) {
+  const toast = createElement('div', 'toast align-items-center border-0 ' + TOAST_CLASSES[type]);
+  const layout = createElement('div', 'd-flex');
+  const closeButton = createElement('button', 'btn-close btn-close-white me-2 m-auto');
+  closeButton.type = 'button';
+  closeButton.dataset.bsDismiss = 'toast';
+  closeButton.setAttribute('aria-label', 'Cerrar');
+  layout.appendChild(createElement('div', 'toast-body', message));
+  layout.appendChild(closeButton);
+  toast.appendChild(layout);
+  return toast;
+}
+
+// type: 'success' o 'danger'. El contenedor tiene aria-live, así que los lectores de pantalla lo anuncian.
+export function showToast(message, type) {
+  const toast = createToastElement(message, type);
+  toastContainer.appendChild(toast);
+  // Al ocultarse se quita del DOM para que los toasts viejos no se acumulen.
+  toast.addEventListener('hidden.bs.toast', function () {
+    toast.remove();
+  });
+  bootstrap.Toast.getOrCreateInstance(toast, { delay: TOAST_DELAYS[type] }).show();
+}
+
+export function setLoadingVisible(visible) {
+  loadingMessage.classList.toggle('d-none', !visible);
+}
+
+export function setLoadErrorVisible(visible) {
+  loadErrorMessage.classList.toggle('d-none', !visible);
 }

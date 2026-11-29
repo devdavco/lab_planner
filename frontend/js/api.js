@@ -61,11 +61,63 @@ function fromApi(dto) {
   };
 }
 
-// fetch solo falla por problemas de red; un 404 o un 400 no lanzan error, por eso se revisa response.ok.
+// Error de la API. El resto de la app solo mira status (0 = sin conexión), message y fieldErrors.
+export class ApiError extends Error {
+  constructor(status, message, fieldErrors) {
+    super(message);
+    this.name = 'ApiError';
+    this.status = status;
+    this.fieldErrors = fieldErrors;
+  }
+}
+
+const NETWORK_ERROR_MESSAGE = 'No se pudo conectar con el servidor. Verifica que el backend esté encendido.';
+
+// Nombres de campo de la API (inglés) -> nombres de la app (español).
+const FIELD_FROM_API = {
+  name: 'nombre',
+  description: 'descripcion',
+  assignedTo: 'asignadoA',
+  dueDate: 'fechaDeEntrega',
+  status: 'estado',
+  priority: 'prioridad',
+};
+
+// Así el resto de la app nunca ve nombres en inglés, tampoco en los errores.
+// Un campo desconocido se deja con su nombre original para no perder el mensaje.
+function translateFieldErrors(fieldErrors) {
+  if (!fieldErrors) {
+    return null;
+  }
+  const translated = {};
+  Object.keys(fieldErrors).forEach(function (apiField) {
+    translated[FIELD_FROM_API[apiField] || apiField] = fieldErrors[apiField];
+  });
+  return translated;
+}
+
+// Un error puede llegar sin cuerpo JSON (por ejemplo, desde un proxy); en ese caso se devuelve null.
+async function readErrorBody(response) {
+  try {
+    return await response.json();
+  } catch (error) {
+    return null;
+  }
+}
+
+// fetch solo lanza error por fallos de red (backend apagado); un 404 o un 400 no lanzan,
+// por eso también se revisa response.ok.
 async function request(url, options) {
-  const response = await fetch(url, options);
+  let response;
+  try {
+    response = await fetch(url, options);
+  } catch (error) {
+    throw new ApiError(0, NETWORK_ERROR_MESSAGE, null);
+  }
   if (!response.ok) {
-    throw new Error('La API respondió con estado ' + response.status);
+    const body = await readErrorBody(response);
+    const message = (body && body.message) || 'La API respondió con estado ' + response.status;
+    throw new ApiError(response.status, message, translateFieldErrors(body && body.fieldErrors));
   }
   return response;
 }

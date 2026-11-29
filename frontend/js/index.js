@@ -1,8 +1,13 @@
 // Punto de entrada: conecta los datos, la API, la validación y la interfaz.
 import { TaskManager } from './TaskManager.js';
 import { getTasks, createTask, updateTask, deleteTask } from './api.js';
-import { validateTaskForm, clearFieldErrorIfValid, clearAllFieldErrors } from './validation.js';
-import { renderTaskList } from './ui.js';
+import {
+  validateTaskForm,
+  clearFieldErrorIfValid,
+  clearAllFieldErrors,
+  showServerFieldErrors,
+} from './validation.js';
+import { renderTaskList, showToast, setLoadingVisible, setLoadErrorVisible } from './ui.js';
 import { addDays, toInputDateValue, getDatePart } from './dateUtils.js';
 
 const taskManager = new TaskManager();
@@ -15,11 +20,20 @@ const nameInput = document.getElementById('taskName');
 const newTaskButton = document.getElementById('newTaskButton');
 const modalTitle = document.getElementById('taskModalLabel');
 const submitButton = document.getElementById('submitTaskButton');
+const retryLoadButton = document.getElementById('retryLoadButton');
 
 // Los textos del modal viven aquí para cambiarlos desde un solo lugar.
 const MODAL_TEXTS = {
   create: { title: 'Nueva tarea', button: 'Agregar tarea' },
   edit: { title: 'Editar tarea', button: 'Guardar cambios' },
+};
+
+const SAVING_TEXT = 'Guardando…';
+
+const SUCCESS_MESSAGES = {
+  created: 'Tarea creada',
+  edited: 'Cambios guardados',
+  deleted: 'Tarea eliminada',
 };
 
 // null significa que el formulario está creando; con un id, está editando esa tarea.
@@ -44,26 +58,86 @@ function findTaskById(taskId) {
   return taskManager.getAllTasks().find(function (task) { return task.id === taskId; });
 }
 
+// El modo sale de editingTaskId para no guardarlo en dos sitios y que puedan desincronizarse.
+function getCurrentMode() {
+  return editingTaskId !== null ? 'edit' : 'create';
+}
+
+// Un solo lugar decide el texto y el estado del botón de enviar. Mientras se guarda queda
+// desactivado para que no se envíe dos veces, y al terminar vuelve al texto del modo actual.
+function refreshSubmitButton(mode) {
+  submitButton.disabled = isSaving;
+  submitButton.textContent = isSaving ? SAVING_TEXT : MODAL_TEXTS[mode].button;
+}
+
+function setSaving(value) {
+  isSaving = value;
+  refreshSubmitButton(getCurrentMode());
+}
+
+function isModalOpen() {
+  return modalElement.classList.contains('show');
+}
+
+// Trae las tareas de la base de datos y repinta la lista. Los errores los maneja quien lo llame.
+async function refreshTasksFromApi() {
+  taskManager.setTasks(await getTasks());
+  renderTaskList(taskManager.getAllTasks());
+}
+
+// 404: la tarea ya no existe (por ejemplo, la borraron en otra pestaña). La lista local está
+// desactualizada, así que se vuelve a pedir a la base de datos.
+async function handleTaskNotFound() {
+  showToast('La tarea ya no existe. Se actualizó la lista.', 'danger');
+  try {
+    await refreshTasksFromApi();
+  } catch (error) {
+    console.error('No se pudo actualizar la lista:', error);
+    showToast(error.message, 'danger');
+  }
+  // Editar una tarea que ya no existe no tiene sentido, así que se cierra el formulario.
+  if (editingTaskId !== null) {
+    closeTaskModal();
+  }
+}
+
+// Punto único donde se decide qué ve el usuario cuando falla la API.
+async function handleApiError(error) {
+  console.error('No se pudo completar la operación con la API:', error);
+
+  if (error.status === 404) {
+    await handleTaskNotFound();
+    return;
+  }
+  // Los errores por campo solo se pueden mostrar si el formulario está abierto.
+  if (error.status === 400 && error.fieldErrors && isModalOpen()) {
+    showServerFieldErrors(error.fieldErrors);
+    return;
+  }
+  // Sin conexión (status 0), error del servidor u otros casos: se muestra el mensaje tal cual.
+  showToast(error.message, 'danger');
+}
+
 // Ejecuta una acción que llama a la API. Si ya hay otra en curso se ignora, y el finally libera
 // la guarda aunque la petición falle, para que un error no deje la app bloqueada.
-// El manejo visual de errores queda para la Tarea 3: por ahora solo se registra en la consola.
+// handleApiError va dentro del try/catch: así la guarda sigue activa mientras se sincroniza la lista.
 async function runWithSaveGuard(action) {
   if (isSaving) {
     return;
   }
-  isSaving = true;
+  setSaving(true);
   try {
     await action();
   } catch (error) {
-    console.error('No se pudo completar la operación con la API:', error);
+    await handleApiError(error);
   } finally {
-    isSaving = false;
+    setSaving(false);
   }
 }
 
 function setModalMode(mode) {
   modalTitle.textContent = MODAL_TEXTS[mode].title;
-  submitButton.textContent = MODAL_TEXTS[mode].button;
+  refreshSubmitButton(mode);
 }
 
 function fillFormWithTask(task) {
@@ -141,6 +215,7 @@ async function removeTaskById(taskId) {
   await deleteTask(taskId);
   taskManager.removeTask(taskId);
   renderTaskList(taskManager.getAllTasks());
+  showToast(SUCCESS_MESSAGES.deleted, 'success');
 }
 
 // preventDefault va antes de cualquier await: después de esperar, el navegador ya habría enviado el formulario.
@@ -150,10 +225,13 @@ async function handleFormSubmit(event) {
     return;
   }
   await runWithSaveGuard(async function () {
+    // El mensaje se elige antes de guardar, mientras editingTaskId todavía indica el modo.
+    const successMessage = editingTaskId !== null ? SUCCESS_MESSAGES.edited : SUCCESS_MESSAGES.created;
     await saveTaskFromForm();
     renderTaskList(taskManager.getAllTasks());
     form.reset();
     closeTaskModal();
+    showToast(successMessage, 'success');
   });
 }
 
@@ -244,12 +322,21 @@ function handleModalHidden() {
 }
 
 // Las tareas viven en la base de datos: se piden al abrir la página y recién entonces se pinta la lista.
+// "Nueva tarea" queda desactivado hasta que la carga funcione: si se creara una tarea con la lista
+// sin cargar, se vería una lista parcial con solo esa tarea.
 async function loadInitialTasks() {
+  setLoadErrorVisible(false);
+  setLoadingVisible(true);
+  newTaskButton.disabled = true;
   try {
-    taskManager.setTasks(await getTasks());
-    renderTaskList(taskManager.getAllTasks());
+    await refreshTasksFromApi();
+    newTaskButton.disabled = false;
   } catch (error) {
     console.error('No se pudieron cargar las tareas desde la API:', error);
+    setLoadErrorVisible(true);
+  } finally {
+    // Con éxito o con error, el indicador de carga ya no corresponde.
+    setLoadingVisible(false);
   }
 }
 
@@ -260,4 +347,5 @@ form.addEventListener('input', handleFieldEdit);
 form.addEventListener('change', handleFieldEdit);
 quickDateButtons.addEventListener('click', handleQuickDateClick);
 taskList.addEventListener('click', handleTaskListClick);
+retryLoadButton.addEventListener('click', loadInitialTasks);
 document.addEventListener('DOMContentLoaded', loadInitialTasks);
