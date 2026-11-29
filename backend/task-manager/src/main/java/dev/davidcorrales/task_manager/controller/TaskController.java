@@ -37,6 +37,11 @@ public class TaskController {
         return ResponseEntity.ok(taskService.update(id, task));
     }
 
+    @GetMapping("/{id}")
+    public ResponseEntity<Task> findById(@PathVariable Integer id) {
+        return ResponseEntity.ok(taskService.findById(id));
+    }
+
     // DELETE /api/tasks/{id} -> 204
     @DeleteMapping("/{id}")
     public ResponseEntity<Void> delete(@PathVariable Integer id) {

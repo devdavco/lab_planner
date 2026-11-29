@@ -21,6 +21,9 @@ public class TaskService {
     public List<Task> findAll() {
         return taskRepository.findAll();
     }
+    public Task findById(Integer id) {
+        return taskRepository.findById(id).orElseThrow(() -> new TaskNotFoundException(id));
+    }
 
     public Task create(Task task) {
         task.setId(null); // el id lo genera la base de datos
@@ -28,8 +31,7 @@ public class TaskService {
     }
 
     public Task update(Integer id, Task data) {
-        Task task = taskRepository.findById(id)
-                .orElseThrow(() -> new TaskNotFoundException(id));
+        Task task = findById(id);
 
         task.setName(data.getName());
         task.setDescription(data.getDescription());
