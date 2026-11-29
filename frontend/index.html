@@ -64,14 +64,14 @@
           <form id="taskForm" action="#" method="post" novalidate>
             <div class="mb-3">
               <label for="taskName" class="form-label">Nombre</label>
-              <input type="text" id="taskName" name="taskName" class="form-control"
+              <input maxlength="255" type="text" id="taskName" name="taskName" class="form-control"
                 placeholder="Preparar informe" aria-describedby="taskNameHelp taskNameError" required>
               <div id="taskNameError" class="invalid-feedback"></div>
               <div id="taskNameHelp" class="form-text">Más de 8 caracteres.</div>
             </div>
             <div class="mb-3">
               <label for="taskDescription" class="form-label">Descripción</label>
-              <textarea id="taskDescription" name="taskDescription" class="form-control" rows="3"
+              <textarea maxlength="255" id="taskDescription" name="taskDescription" class="form-control" rows="3"
                 placeholder="Resumir los resultados del sprint"
                 aria-describedby="taskDescriptionHelp taskDescriptionError" required></textarea>
               <div id="taskDescriptionError" class="invalid-feedback"></div>
@@ -79,7 +79,7 @@
             </div>
             <div class="mb-3">
               <label for="assignedTo" class="form-label">Asignado a</label>
-              <input type="text" id="assignedTo" name="assignedTo" class="form-control"
+              <input maxlength="255" type="text" id="assignedTo" name="assignedTo" class="form-control"
                 placeholder="María" aria-describedby="assignedToHelp assignedToError" required>
               <div id="assignedToError" class="invalid-feedback"></div>
               <div id="assignedToHelp" class="form-text">Más de 4 caracteres.</div>
