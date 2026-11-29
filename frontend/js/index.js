@@ -1,5 +1,6 @@
-// Punto de entrada: conecta los datos, la validación y la interfaz.
+// Punto de entrada: conecta los datos, la API, la validación y la interfaz.
 import { TaskManager } from './TaskManager.js';
+import { getTasks, createTask, updateTask, deleteTask } from './api.js';
 import { validateTaskForm, clearFieldErrorIfValid, clearAllFieldErrors } from './validation.js';
 import { renderTaskList } from './ui.js';
 import { addDays, toInputDateValue, getDatePart } from './dateUtils.js';
@@ -24,6 +25,10 @@ const MODAL_TEXTS = {
 // null significa que el formulario está creando; con un id, está editando esa tarea.
 let editingTaskId = null;
 
+// true mientras hay una petición a la API en curso. Evita que un doble clic envíe dos peticiones
+// (por ejemplo, crear la misma tarea dos veces en la base de datos).
+let isSaving = false;
+
 function readTaskFromForm() {
   return {
     nombre: document.getElementById('taskName').value.trim(),
@@ -39,11 +44,20 @@ function findTaskById(taskId) {
   return taskManager.getAllTasks().find(function (task) { return task.id === taskId; });
 }
 
-function toggleDone(task) {
-  if (task.estado === 'HECHO') {
-    taskManager.unmarkTaskAsDone(task.id);
-  } else {
-    taskManager.markTaskAsDone(task.id);
+// Ejecuta una acción que llama a la API. Si ya hay otra en curso se ignora, y el finally libera
+// la guarda aunque la petición falle, para que un error no deje la app bloqueada.
+// El manejo visual de errores queda para la Tarea 3: por ahora solo se registra en la consola.
+async function runWithSaveGuard(action) {
+  if (isSaving) {
+    return;
+  }
+  isSaving = true;
+  try {
+    await action();
+  } catch (error) {
+    console.error('No se pudo completar la operación con la API:', error);
+  } finally {
+    isSaving = false;
   }
 }
 
@@ -56,7 +70,7 @@ function fillFormWithTask(task) {
   document.getElementById('taskName').value = task.nombre;
   document.getElementById('taskDescription').value = task.descripcion;
   document.getElementById('assignedTo').value = task.asignadoA;
-  // Las tareas antiguas guardan fecha y hora; un input type="date" solo acepta AAAA-MM-DD.
+  // Un input type="date" solo acepta AAAA-MM-DD; getDatePart descarta la hora si la hubiera.
   document.getElementById('targetDate').value = getDatePart(task.fechaDeEntrega);
   document.getElementById('taskStatus').value = task.estado;
   document.getElementById('taskPriority').value = task.prioridad;
@@ -85,29 +99,65 @@ function leaveEditMode() {
   setModalMode('create');
 }
 
-// Al editar o crear se pasan los mismos seis campos; solo cambia qué método los recibe.
-function saveTaskFromForm() {
-  const taskData = readTaskFromForm();
+// La lista local solo cambia con la respuesta de la API: si la petición falla, lanza el error
+// y la pantalla queda como estaba.
+async function createTaskFromForm() {
+  const createdTask = await createTask(readTaskFromForm());
+  taskManager.addTask(createdTask);
+}
+
+async function updateTaskFromForm() {
+  const editedCopy = taskManager.editTask(editingTaskId, readTaskFromForm());
+  if (editedCopy === null) {
+    throw new Error('La tarea ' + editingTaskId + ' ya no existe en la lista');
+  }
+  const savedTask = await updateTask(editingTaskId, editedCopy);
+  taskManager.replaceTask(savedTask);
+}
+
+async function saveTaskFromForm() {
   if (editingTaskId !== null) {
-    taskManager.editTask(editingTaskId, taskData);
+    await updateTaskFromForm();
   } else {
-    taskManager.addTask(taskData);
+    await createTaskFromForm();
   }
 }
 
-function handleFormSubmit(event) {
+async function toggleTaskDone(taskId) {
+  const task = findTaskById(taskId);
+  if (task === undefined) {
+    return;
+  }
+  // El TaskManager devuelve una copia ya cambiada; esa copia es la que se envía a la API.
+  const changedCopy = task.estado === 'HECHO'
+    ? taskManager.unmarkTaskAsDone(taskId)
+    : taskManager.markTaskAsDone(taskId);
+  const savedTask = await updateTask(taskId, changedCopy);
+  taskManager.replaceTask(savedTask);
+  renderTaskList(taskManager.getAllTasks());
+}
+
+async function removeTaskById(taskId) {
+  await deleteTask(taskId);
+  taskManager.removeTask(taskId);
+  renderTaskList(taskManager.getAllTasks());
+}
+
+// preventDefault va antes de cualquier await: después de esperar, el navegador ya habría enviado el formulario.
+async function handleFormSubmit(event) {
   event.preventDefault();
   if (validateTaskForm() === false) {
     return;
   }
-  saveTaskFromForm();
-  renderTaskList(taskManager.getAllTasks());
-  taskManager.save();
-  form.reset();
-  closeTaskModal();
+  await runWithSaveGuard(async function () {
+    await saveTaskFromForm();
+    renderTaskList(taskManager.getAllTasks());
+    form.reset();
+    closeTaskModal();
+  });
 }
 
-function handleTaskListClick(event) {
+async function handleTaskListClick(event) {
   const actionElement = event.target.closest('[data-action]');
   const cardElement = event.target.closest('[data-id]');
   // Un clic fuera de un botón no debe hacer nada.
@@ -119,7 +169,7 @@ function handleTaskListClick(event) {
   const taskId = Number(cardElement.dataset.id);
   const action = actionElement.dataset.action;
 
-  // Editar solo abre el formulario: no cambia datos, así que no renderiza ni guarda.
+  // Editar solo abre el formulario: no llama a la API, así que no necesita la guarda.
   if (action === 'edit') {
     const taskToEdit = findTaskById(taskId);
     if (taskToEdit === undefined) {
@@ -130,19 +180,10 @@ function handleTaskListClick(event) {
   }
 
   if (action === 'delete') {
-    taskManager.deleteTask(taskId);
+    await runWithSaveGuard(function () { return removeTaskById(taskId); });
   } else if (action === 'toggle-done') {
-    const task = findTaskById(taskId);
-    if (task === undefined) {
-      return;
-    }
-    toggleDone(task);
-  } else {
-    return;
+    await runWithSaveGuard(function () { return toggleTaskDone(taskId); });
   }
-
-  renderTaskList(taskManager.getAllTasks());
-  taskManager.save();
 }
 
 // Escuchar en el formulario cubre todos los campos con un solo listener por evento.
@@ -202,6 +243,16 @@ function handleModalHidden() {
   }, 0);
 }
 
+// Las tareas viven en la base de datos: se piden al abrir la página y recién entonces se pinta la lista.
+async function loadInitialTasks() {
+  try {
+    taskManager.setTasks(await getTasks());
+    renderTaskList(taskManager.getAllTasks());
+  } catch (error) {
+    console.error('No se pudieron cargar las tareas desde la API:', error);
+  }
+}
+
 form.addEventListener('submit', handleFormSubmit);
 modalElement.addEventListener('shown.bs.modal', handleModalShown);
 modalElement.addEventListener('hidden.bs.modal', handleModalHidden);
@@ -209,6 +260,4 @@ form.addEventListener('input', handleFieldEdit);
 form.addEventListener('change', handleFieldEdit);
 quickDateButtons.addEventListener('click', handleQuickDateClick);
 taskList.addEventListener('click', handleTaskListClick);
-// Primero se cargan los datos guardados y después se pinta, para no mostrar la lista vacía.
-taskManager.load();
-renderTaskList(taskManager.getAllTasks());
+document.addEventListener('DOMContentLoaded', loadInitialTasks);
