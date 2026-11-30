@@ -2,7 +2,13 @@
 // el resto de la app trabaja siempre con el modelo en español.
 import { getDatePart } from './dateUtils.js';
 
-const API_URL = 'http://localhost:8080/api/tasks';
+// En local (Live Server) se usa el backend de la máquina; desplegado, el de Northflank.
+// TODO: reemplazar por la URL pública (https) que asigne Northflank al servicio del backend.
+const PRODUCTION_API_BASE = 'https://REEMPLAZAR-CON-URL-DE-NORTHFLANK';
+
+const IS_LOCAL = ['localhost', '127.0.0.1'].includes(window.location.hostname);
+const API_BASE = IS_LOCAL ? 'http://localhost:8080' : PRODUCTION_API_BASE;
+const API_URL = API_BASE + '/api/tasks';
 
 // Cada par se escribe una sola vez: nombre de la app -> valor de la API.
 const STATUS_TO_API = {
