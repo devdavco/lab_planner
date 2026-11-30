@@ -1,17 +1,22 @@
 package dev.davidcorrales.task_manager.config;
 
+import org.springframework.beans.factory.annotation.Value;
 import org.springframework.context.annotation.Configuration;
 import org.springframework.web.servlet.config.annotation.CorsRegistry;
 import org.springframework.web.servlet.config.annotation.WebMvcConfigurer;
 
-// CORS global: permite que el frontend servido con Live Server (puerto 5500) llame a la API en el 8080
+// CORS global: los orígenes permitidos se leen de app.cors.allowed-origins
+// (variable de entorno CORS_ALLOWED_ORIGINS en producción; Live Server en local)
 @Configuration
 public class CorsConfig implements WebMvcConfigurer {
+
+    @Value("${app.cors.allowed-origins}")
+    private String[] allowedOrigins;
 
     @Override
     public void addCorsMappings(CorsRegistry registry) {
         registry.addMapping("/api/**")
-                .allowedOrigins("http://127.0.0.1:5500", "http://localhost:5500")
+                .allowedOrigins(allowedOrigins)
                 .allowedMethods("GET", "POST", "PUT", "DELETE", "OPTIONS");
     }
 }
