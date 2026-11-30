@@ -4,7 +4,7 @@ import { getDatePart } from './dateUtils.js';
 
 // En local (Live Server) se usa el backend de la máquina; desplegado, el de Northflank.
 // TODO: reemplazar por la URL pública (https) que asigne Northflank al servicio del backend.
-const PRODUCTION_API_BASE = 'p01--taskmanager--hdlxpkfybyqg.code.run';
+const PRODUCTION_API_BASE = 'https://p01--taskmanager--hdlxpkfybyqg.code.run';
 
 const IS_LOCAL = ['localhost', '127.0.0.1'].includes(window.location.hostname);
 const API_BASE = IS_LOCAL ? 'http://localhost:8080' : PRODUCTION_API_BASE;
